@@ -1,0 +1,1900 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Earth Guardian AI</title>
+<style>
+/* ============================================================
+   DESIGN TOKENS & RESET
+   ============================================================ */
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+
+:root {
+  --bg0: #010912;
+  --bg1: #040f1e;
+  --bg2: #071828;
+  --bg3: #0a2035;
+  --teal: #00e8b8;
+  --teal2: #00c49a;
+  --blue: #4ab8ff;
+  --blue2: #2a8acc;
+  --red: #ff4a4a;
+  --amber: #ffb84a;
+  --green: #4af08a;
+  --purple: #a070ff;
+  --text: #c8e8ff;
+  --text2: #6a9ab8;
+  --text3: #3a6a8a;
+  --border: rgba(0,232,184,0.12);
+  --border2: rgba(74,184,255,0.1);
+  --glass: rgba(4,15,30,0.82);
+  --glass2: rgba(7,24,40,0.9);
+  --radius: 10px;
+  --radius-lg: 14px;
+  --font: 'Space Grotesk', sans-serif;
+  --mono: 'JetBrains Mono', monospace;
+  --transition: 0.35s cubic-bezier(0.4,0,0.2,1);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg0); font-family: var(--font); color: var(--text); }
+button { font-family: var(--font); cursor: pointer; }
+input[type=range] { accent-color: var(--teal); }
+
+/* ============================================================
+   CANVAS
+   ============================================================ */
+#canvas3d {
+  position: fixed; inset: 0; z-index: 0;
+  width: 100%; height: 100%;
+}
+
+/* ============================================================
+   OVERLAY GRADIENT
+   ============================================================ */
+#overlay-gradient {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 35%, rgba(1,9,18,0.4) 100%);
+}
+
+/* ============================================================
+   HUD CONTAINER
+   ============================================================ */
+#hud {
+  position: fixed; inset: 0; z-index: 10;
+  pointer-events: none;
+  display: grid;
+  grid-template-columns: 300px 1fr 300px;
+  grid-template-rows: 52px 1fr 100px;
+  grid-template-areas:
+    "topbar topbar topbar"
+    "left   center right"
+    "gaia   gaia   gaia";
+}
+#hud > * { pointer-events: auto; }
+
+/* ============================================================
+   GLASS PANEL
+   ============================================================ */
+.glass {
+  background: var(--glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 0.5px solid var(--border);
+}
+.glass-dark {
+  background: var(--glass2);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 0.5px solid var(--border);
+}
+
+/* ============================================================
+   TOPBAR
+   ============================================================ */
+#topbar {
+  grid-area: topbar;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 20px;
+  background: rgba(1,9,18,0.92);
+  border-bottom: 0.5px solid var(--border);
+}
+.logo {
+  font-family: var(--mono);
+  font-size: 13px; font-weight: 500;
+  color: var(--teal); letter-spacing: 3px;
+  display: flex; align-items: center; gap: 10px;
+}
+.logo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--teal); animation: pulse-dot 2s ease-in-out infinite; }
+@keyframes pulse-dot { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.4;transform:scale(.7)} }
+.logo span { color: var(--blue); }
+
+.topbar-center { display: flex; align-items: center; gap: 16px; }
+.stat-chip {
+  display: flex; align-items: center; gap: 6px;
+  padding: 4px 12px; border-radius: 20px;
+  border: 0.5px solid var(--border2);
+  background: rgba(7,24,40,.7);
+  font-family: var(--mono); font-size: 11px;
+}
+.stat-chip .label { color: var(--text3); }
+.stat-chip .val { color: var(--teal); font-weight: 500; }
+
+.topbar-right { display: flex; align-items: center; gap: 8px; }
+.top-btn {
+  background: rgba(7,24,40,.6); border: 0.5px solid var(--border2);
+  border-radius: 6px; color: var(--text2); font-size: 11px;
+  padding: 5px 12px; transition: var(--transition);
+  letter-spacing: .5px;
+}
+.top-btn:hover, .top-btn.on { border-color: var(--teal); color: var(--teal); background: rgba(0,232,184,.07); }
+.top-btn.alert-on { border-color: var(--red); color: var(--red); background: rgba(255,74,74,.08); animation: pulse-border 1.5s infinite; }
+@keyframes pulse-border { 0%,100%{box-shadow:0 0 0 0 rgba(255,74,74,0)} 50%{box-shadow:0 0 0 4px rgba(255,74,74,.15)} }
+
+/* ============================================================
+   STATE INDICATOR BAR
+   ============================================================ */
+#state-bar {
+  position: fixed; top: 52px; left: 50%; transform: translateX(-50%);
+  z-index: 20; pointer-events: none;
+  padding: 5px 20px; border-radius: 0 0 8px 8px;
+  font-family: var(--mono); font-size: 10px; letter-spacing: 2px; text-transform: uppercase;
+  transition: var(--transition); opacity: 0;
+}
+#state-bar.show { opacity: 1; }
+#state-bar.stable { background: rgba(74,240,138,.15); border: 0.5px solid rgba(74,240,138,.3); color: var(--green); }
+#state-bar.crisis { background: rgba(255,184,74,.12); border: 0.5px solid rgba(255,184,74,.3); color: var(--amber); }
+#state-bar.collapse { background: rgba(255,74,74,.15); border: 0.5px solid rgba(255,74,74,.35); color: var(--red); animation: pulse-border 2s infinite; }
+
+/* ============================================================
+   LEFT PANEL
+   ============================================================ */
+#left-panel {
+  grid-area: left;
+  margin: 10px 0 10px 10px;
+  border-radius: var(--radius-lg);
+  display: flex; flex-direction: column; gap: 6px;
+  overflow-y: auto; overflow-x: hidden;
+  max-height: 100%;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg3) transparent;
+}
+#left-panel::-webkit-scrollbar { width: 3px; }
+#left-panel::-webkit-scrollbar-thumb { background: var(--bg3); border-radius: 2px; }
+
+/* ============================================================
+   RIGHT PANEL
+   ============================================================ */
+#right-panel {
+  grid-area: right;
+  margin: 10px 10px 10px 0;
+  border-radius: var(--radius-lg);
+  display: flex; flex-direction: column; gap: 6px;
+  overflow-y: auto; overflow-x: hidden;
+  max-height: 100%;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg3) transparent;
+}
+#right-panel::-webkit-scrollbar { width: 3px; }
+#right-panel::-webkit-scrollbar-thumb { background: var(--bg3); border-radius: 2px; }
+
+/* ============================================================
+   PANEL CARD
+   ============================================================ */
+.pcard {
+  background: var(--glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 0.5px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 12px 14px;
+  flex-shrink: 0;
+}
+.pcard-title {
+  font-family: var(--mono);
+  font-size: 9px; letter-spacing: 2px; text-transform: uppercase;
+  color: var(--text3); margin-bottom: 10px;
+}
+
+/* ============================================================
+   SCORE WIDGET
+   ============================================================ */
+#score-widget {
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 14px;
+}
+.score-ring-wrap { position: relative; width: 68px; height: 68px; flex-shrink: 0; }
+.score-ring-wrap svg { width: 68px; height: 68px; }
+.score-ring-inner {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.score-ring-val { font-family: var(--mono); font-size: 18px; font-weight: 600; line-height: 1; }
+.score-ring-lbl { font-size: 8px; color: var(--text3); letter-spacing: 1px; margin-top: 2px; }
+.score-meta h3 { font-size: 13px; font-weight: 500; margin-bottom: 4px; }
+.score-meta p { font-size: 11px; color: var(--text2); line-height: 1.5; }
+.score-trend { font-family: var(--mono); font-size: 10px; margin-top: 4px; }
+.trend-up { color: var(--red); }
+.trend-down { color: var(--green); }
+
+/* ============================================================
+   INDICATORS
+   ============================================================ */
+.indicator {
+  margin-bottom: 9px;
+}
+.ind-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px; }
+.ind-label { font-size: 11px; color: var(--text2); }
+.ind-value { font-family: var(--mono); font-size: 11px; font-weight: 500; }
+.ind-delta { font-size: 9px; margin-left: 4px; opacity: .8; }
+.ind-track { height: 2px; background: rgba(255,255,255,.06); border-radius: 1px; overflow: hidden; }
+.ind-fill { height: 100%; border-radius: 1px; transition: width .8s cubic-bezier(.4,0,.2,1); }
+
+/* ============================================================
+   LAYER TOGGLES
+   ============================================================ */
+.layer-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 6px; border-radius: 6px; cursor: pointer;
+  transition: background var(--transition);
+}
+.layer-item:hover { background: rgba(255,255,255,.04); }
+.layer-item.on { background: rgba(0,232,184,.05); }
+.layer-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; transition: opacity var(--transition); }
+.layer-name { font-size: 12px; color: var(--text2); flex: 1; transition: color var(--transition); }
+.layer-item.on .layer-name { color: var(--text); }
+.layer-check { font-size: 10px; color: var(--teal); opacity: 0; transition: opacity var(--transition); }
+.layer-item.on .layer-check { opacity: 1; }
+
+/* ============================================================
+   ACTION BUTTONS
+   ============================================================ */
+.action-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; border-radius: 8px;
+  border: 0.5px solid var(--border2);
+  background: rgba(7,24,40,.4);
+  cursor: pointer; margin-bottom: 5px;
+  transition: var(--transition); text-align: left; width: 100%;
+}
+.action-item:hover { background: rgba(7,24,40,.8); }
+.action-item.pos:hover { border-color: rgba(74,240,138,.4); background: rgba(74,240,138,.06); }
+.action-item.neg:hover { border-color: rgba(255,74,74,.4); background: rgba(255,74,74,.06); }
+.action-item.active-pos { border-color: rgba(74,240,138,.5); background: rgba(74,240,138,.08); }
+.action-item.active-neg { border-color: rgba(255,74,74,.5); background: rgba(255,74,74,.08); }
+.action-icon { font-size: 16px; width: 20px; text-align: center; flex-shrink: 0; }
+.action-text { flex: 1; }
+.action-name { font-size: 11px; font-weight: 500; color: var(--text); }
+.action-sub { font-size: 10px; color: var(--text3); margin-top: 1px; }
+.action-impact { font-family: var(--mono); font-size: 9px; text-align: right; }
+.impact-pos { color: var(--green); }
+.impact-neg { color: var(--red); }
+
+/* ============================================================
+   INTENSITY SLIDER
+   ============================================================ */
+.intensity-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 0;
+}
+.intensity-row label { font-size: 11px; color: var(--text3); white-space: nowrap; }
+.intensity-row input { flex: 1; }
+.intensity-row .ival { font-family: var(--mono); font-size: 11px; color: var(--teal); min-width: 20px; text-align: right; }
+
+/* ============================================================
+   TIME CONTROLS
+   ============================================================ */
+.time-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 5px; margin-bottom: 6px; }
+.time-btn {
+  padding: 8px 4px; text-align: center;
+  border-radius: 7px; border: 0.5px solid var(--border2);
+  background: rgba(7,24,40,.5); color: var(--text3);
+  font-family: var(--mono); font-size: 10px;
+  transition: var(--transition); cursor: pointer;
+}
+.time-btn:hover { border-color: var(--blue); color: var(--blue); background: rgba(74,184,255,.08); }
+.reset-btn {
+  width: 100%; padding: 7px; text-align: center;
+  border-radius: 7px; border: 0.5px solid rgba(255,74,74,.25);
+  background: rgba(255,74,74,.05); color: var(--text3);
+  font-family: var(--mono); font-size: 10px;
+  transition: var(--transition); cursor: pointer;
+}
+.reset-btn:hover { border-color: rgba(255,74,74,.6); color: var(--red); background: rgba(255,74,74,.1); }
+
+/* ============================================================
+   MINI CHART
+   ============================================================ */
+.mini-chart { position: relative; width: 100%; }
+.mini-chart canvas { width: 100% !important; }
+
+/* ============================================================
+   GAIA BAR
+   ============================================================ */
+#gaia-bar {
+  grid-area: gaia;
+  background: rgba(1,9,18,.95);
+  border-top: 0.5px solid rgba(0,232,184,.2);
+  display: flex; align-items: center; gap: 16px;
+  padding: 0 20px;
+}
+.gaia-orb {
+  width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0;
+  position: relative;
+  background: radial-gradient(circle at 35% 35%, rgba(0,232,184,.4), rgba(0,100,80,.15));
+  border: 1px solid rgba(0,232,184,.4);
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+}
+.gaia-orb::before {
+  content: ''; position: absolute; inset: -2px;
+  border-radius: 50%; border: 1.5px solid transparent;
+  border-top-color: var(--teal); border-right-color: transparent;
+  animation: gaia-spin 3s linear infinite;
+}
+@keyframes gaia-spin { to { transform: rotate(360deg); } }
+.gaia-wave-wrap { display: flex; align-items: center; gap: 1.5px; height: 18px; }
+.gw { width: 2.5px; border-radius: 2px; background: var(--teal); }
+.gw:nth-child(1) { height: 4px; animation: gwave 1.1s ease-in-out infinite 0s; }
+.gw:nth-child(2) { height: 10px; animation: gwave 1.1s ease-in-out infinite .12s; }
+.gw:nth-child(3) { height: 18px; animation: gwave 1.1s ease-in-out infinite .24s; }
+.gw:nth-child(4) { height: 10px; animation: gwave 1.1s ease-in-out infinite .36s; }
+.gw:nth-child(5) { height: 4px; animation: gwave 1.1s ease-in-out infinite .48s; }
+@keyframes gwave { 0%,100%{transform:scaleY(1)} 50%{transform:scaleY(.25)} }
+.gaia-content { flex: 1; min-width: 0; }
+.gaia-header { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+.gaia-name { font-family: var(--mono); font-size: 10px; color: var(--teal); letter-spacing: 2.5px; }
+.gaia-status-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--teal); animation: pulse-dot 2s infinite; }
+.gaia-mode { font-size: 10px; color: var(--text3); }
+#gaia-text {
+  font-size: 12px; color: var(--text); line-height: 1.55;
+  overflow: hidden; text-overflow: ellipsis;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+#gaia-text.typing::after { content: '▋'; animation: blink-cur .7s steps(1) infinite; color: var(--teal); }
+@keyframes blink-cur { 0%,100%{opacity:1} 50%{opacity:0} }
+.gaia-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.gaia-btn {
+  background: none; border: 0.5px solid var(--border2);
+  border-radius: 6px; color: var(--text3); font-size: 10px;
+  padding: 5px 12px; transition: var(--transition);
+}
+.gaia-btn:hover { border-color: var(--teal); color: var(--teal); }
+.gaia-btn.on { border-color: var(--teal); color: var(--teal); background: rgba(0,232,184,.06); }
+
+/* ============================================================
+   TOAST ALERTS
+   ============================================================ */
+#toast-container {
+  position: fixed; top: 62px; right: 10px;
+  z-index: 100; pointer-events: none;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.toast {
+  padding: 8px 14px; border-radius: 8px;
+  font-family: var(--mono); font-size: 11px; letter-spacing: .5px;
+  animation: toast-in .3s ease-out;
+  backdrop-filter: blur(12px);
+}
+@keyframes toast-in { from{opacity:0;transform:translateX(20px)} to{opacity:1;transform:translateX(0)} }
+.toast.warning { background: rgba(255,184,74,.12); border: 0.5px solid rgba(255,184,74,.4); color: var(--amber); }
+.toast.critical { background: rgba(255,74,74,.12); border: 0.5px solid rgba(255,74,74,.4); color: var(--red); }
+.toast.success  { background: rgba(74,240,138,.1);  border: 0.5px solid rgba(74,240,138,.4); color: var(--green); }
+.toast.info     { background: rgba(74,184,255,.1);  border: 0.5px solid rgba(74,184,255,.35); color: var(--blue); }
+
+/* ============================================================
+   LEGEND POPUP
+   ============================================================ */
+#legend-box {
+  position: fixed; bottom: 110px; left: 320px;
+  z-index: 20; pointer-events: none;
+  background: var(--glass2); backdrop-filter: blur(14px);
+  border: 0.5px solid var(--border); border-radius: var(--radius);
+  padding: 10px 14px; min-width: 170px;
+  opacity: 0; transform: translateY(6px);
+  transition: var(--transition);
+}
+#legend-box.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+.legend-title { font-family: var(--mono); font-size: 9px; color: var(--text3); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 8px; }
+.legend-row { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text2); margin-bottom: 5px; }
+.legend-swatch { width: 24px; height: 6px; border-radius: 2px; }
+
+/* ============================================================
+   COMPARE BADGE
+   ============================================================ */
+.compare-row {
+  display: flex; gap: 6px; margin-top: 6px; align-items: center;
+}
+.before-val { font-family: var(--mono); font-size: 10px; color: var(--text3); text-decoration: line-through; }
+.arrow-icon { font-size: 10px; color: var(--text3); }
+.after-val  { font-family: var(--mono); font-size: 10px; font-weight: 500; }
+
+/* ============================================================
+   COORDS
+   ============================================================ */
+#coords-display {
+  position: fixed; bottom: 108px; right: 14px;
+  font-family: var(--mono); font-size: 10px; color: var(--text3);
+  text-align: right; z-index: 15; pointer-events: none;
+}
+
+/* ============================================================
+   SCROLLBAR GLOBAL
+   ============================================================ */
+* { scrollbar-width: thin; scrollbar-color: var(--bg3) transparent; }
+</style>
+</head>
+<body>
+
+<!-- CANVAS -->
+<canvas id="canvas3d"></canvas>
+<div id="overlay-gradient"></div>
+
+<!-- STATE BAR -->
+<div id="state-bar">EQUILÍBRIO SUSTENTÁVEL</div>
+
+<!-- TOAST CONTAINER -->
+<div id="toast-container"></div>
+
+<!-- LEGEND BOX -->
+<div id="legend-box">
+  <div class="legend-title" id="legend-title">Camada</div>
+  <div id="legend-items"></div>
+</div>
+
+<!-- COORDS -->
+<div id="coords-display">—°N  —°E</div>
+
+<!-- HUD -->
+<div id="hud">
+
+  <!-- ===================== TOPBAR ===================== -->
+  <div id="topbar">
+    <div class="logo">
+      <div class="logo-dot"></div>
+      EARTH <span>GUARDIAN</span>&nbsp;AI
+    </div>
+    <div class="topbar-center">
+      <div class="stat-chip">
+        <span class="label">ANO</span>
+        <span class="val" id="top-year">2025</span>
+      </div>
+      <div class="stat-chip">
+        <span class="label">CO₂</span>
+        <span class="val" id="top-co2">420 ppm</span>
+      </div>
+      <div class="stat-chip">
+        <span class="label">TEMP</span>
+        <span class="val" id="top-temp">+1.2°C</span>
+      </div>
+      <div class="stat-chip">
+        <span class="label">SCORE</span>
+        <span class="val" id="top-score" style="color:var(--teal)">80</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <button class="top-btn on" id="btn-night"  onclick="UI.toggleNight()">☀ Dia</button>
+      <button class="top-btn on" id="btn-clouds" onclick="UI.toggleClouds()">☁ Nuvens</button>
+      <button class="top-btn"    id="btn-voice"  onclick="GaiaAI.toggleVoice()">🔈 Voz</button>
+      <button class="top-btn"    id="btn-compare" onclick="UI.toggleCompare()">⚡ Comparar</button>
+    </div>
+  </div>
+
+  <!-- ===================== LEFT PANEL ===================== -->
+  <div id="left-panel">
+
+    <!-- Score -->
+    <div id="score-widget" class="pcard">
+      <div class="score-ring-wrap">
+        <svg viewBox="0 0 68 68" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="34" cy="34" r="28" stroke="rgba(255,255,255,.07)" stroke-width="5"/>
+          <circle id="score-circle" cx="34" cy="34" r="28" stroke="#00e8b8" stroke-width="5"
+            stroke-dasharray="175.9" stroke-dashoffset="35.2" stroke-linecap="round"
+            transform="rotate(-90 34 34)" style="transition: stroke-dashoffset .7s cubic-bezier(.4,0,.2,1), stroke .4s"/>
+        </svg>
+        <div class="score-ring-inner">
+          <div class="score-ring-val" id="score-val" style="color:var(--teal)">80</div>
+          <div class="score-ring-lbl">SAÚDE</div>
+        </div>
+      </div>
+      <div class="score-meta">
+        <h3 id="score-label">Planeta Estável</h3>
+        <p id="score-desc">Indicadores dentro do esperado. Continue monitorando.</p>
+        <div class="score-trend" id="score-trend"></div>
+      </div>
+    </div>
+
+    <!-- Indicators -->
+    <div class="pcard">
+      <div class="pcard-title">Indicadores Ambientais</div>
+      <div id="indicators-list"></div>
+    </div>
+
+    <!-- Layers -->
+    <div class="pcard">
+      <div class="pcard-title">Camadas de Visualização</div>
+      <div id="layers-list"></div>
+    </div>
+
+    <!-- Charts -->
+    <div class="pcard">
+      <div class="pcard-title">CO₂ — Histórico (ppm)</div>
+      <div class="mini-chart" style="height:55px">
+        <canvas id="chart-co2" height="55" role="img" aria-label="Histórico de CO2">CO2 trend</canvas>
+      </div>
+    </div>
+
+    <div class="pcard">
+      <div class="pcard-title">Temperatura Global (°C acima)</div>
+      <div class="mini-chart" style="height:55px">
+        <canvas id="chart-temp" height="55" role="img" aria-label="Histórico de temperatura">Temp trend</canvas>
+      </div>
+    </div>
+
+    <div class="pcard">
+      <div class="pcard-title">Biodiversidade & Água (%)</div>
+      <div class="mini-chart" style="height:55px">
+        <canvas id="chart-bio" height="55" role="img" aria-label="Bio e água">Bio water trend</canvas>
+      </div>
+    </div>
+
+  </div><!-- /left-panel -->
+
+  <!-- ===================== CENTER (empty, globe visible) ===================== -->
+  <div style="grid-area:center;pointer-events:none"></div>
+
+  <!-- ===================== RIGHT PANEL ===================== -->
+  <div id="right-panel">
+
+    <!-- Intensity -->
+    <div class="pcard">
+      <div class="pcard-title">Intensidade Global das Ações</div>
+      <div class="intensity-row">
+        <label>Nível</label>
+        <input type="range" id="intensity-slider" min="1" max="5" value="3" step="1"
+          oninput="document.getElementById('ival').textContent=this.value">
+        <div class="ival" id="ival">3</div>
+      </div>
+    </div>
+
+    <!-- Pos actions -->
+    <div class="pcard">
+      <div class="pcard-title">Ações Sustentáveis</div>
+      <div id="pos-actions"></div>
+    </div>
+
+    <!-- Neg actions -->
+    <div class="pcard">
+      <div class="pcard-title">Ações Destrutivas</div>
+      <div id="neg-actions"></div>
+    </div>
+
+    <!-- Time simulation -->
+    <div class="pcard">
+      <div class="pcard-title">Simulação Temporal</div>
+      <div class="time-grid">
+        <div class="time-btn" onclick="SimEngine.advanceTime(1)">+1 ANO</div>
+        <div class="time-btn" onclick="SimEngine.advanceTime(5)">+5 ANOS</div>
+        <div class="time-btn" onclick="SimEngine.advanceTime(10)">+10 ANOS</div>
+        <div class="time-btn" onclick="SimEngine.advanceTime(50)">+50 ANOS</div>
+      </div>
+      <div class="reset-btn" onclick="SimEngine.reset()">↺ RESET PLANETA</div>
+    </div>
+
+    <!-- Compare before/after -->
+    <div class="pcard" id="compare-panel" style="display:none">
+      <div class="pcard-title">Antes vs Depois</div>
+      <div id="compare-content"></div>
+    </div>
+
+    <!-- Sea level chart -->
+    <div class="pcard">
+      <div class="pcard-title">Nível do Mar (+cm) & Poluição</div>
+      <div class="mini-chart" style="height:55px">
+        <canvas id="chart-sea" height="55" role="img" aria-label="Nível do mar">Sea level trend</canvas>
+      </div>
+    </div>
+
+  </div><!-- /right-panel -->
+
+  <!-- ===================== GAIA BAR ===================== -->
+  <div id="gaia-bar">
+    <div class="gaia-orb">
+      <div class="gaia-wave-wrap">
+        <div class="gw"></div><div class="gw"></div><div class="gw"></div>
+        <div class="gw"></div><div class="gw"></div>
+      </div>
+    </div>
+    <div class="gaia-content">
+      <div class="gaia-header">
+        <span class="gaia-name">GAIA</span>
+        <div class="gaia-status-dot"></div>
+        <span class="gaia-mode" id="gaia-mode-label">IA Ambiental — Ativa</span>
+      </div>
+      <div id="gaia-text">Inicializando sistemas de monitoramento ambiental global...</div>
+    </div>
+    <div class="gaia-actions">
+      <button class="gaia-btn on" id="gaia-toggle-btn" onclick="GaiaAI.toggle()">Ativa</button>
+      <button class="gaia-btn" onclick="GaiaAI.speak()">▶ Falar</button>
+    </div>
+  </div>
+
+</div><!-- /hud -->
+
+<!-- THREE.JS -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<!-- CHART.JS -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+
+<script>
+'use strict';
+
+/* ================================================================
+   EVENT BUS — Decoupled module communication
+   ================================================================ */
+const EventBus = (() => {
+  const _listeners = {};
+  return {
+    on(event, cb) {
+      if (!_listeners[event]) _listeners[event] = [];
+      _listeners[event].push(cb);
+    },
+    emit(event, data) {
+      (_listeners[event] || []).forEach(cb => cb(data));
+    },
+    off(event, cb) {
+      if (_listeners[event]) _listeners[event] = _listeners[event].filter(x => x !== cb);
+    }
+  };
+})();
+
+/* ================================================================
+   STATE STORE — Reactive state management (Zustand-inspired)
+   ================================================================ */
+const Store = (() => {
+  const INITIAL = {
+    year: 2025,
+    score: 80,
+
+    // Environmental variables (0–100 normalized where applicable)
+    co2: 420,           // ppm (280–600)
+    co2_norm: 58,       // normalized 0–100
+    temp: 1.2,          // °C above pre-industrial
+    temp_norm: 24,
+    sea: 20,            // cm rise
+    sea_norm: 13,
+    water: 72,          // % availability
+    pollution: 35,      // % pollution index
+    biodiversity: 75,   // % remaining
+    polar: 85,          // % ice remaining
+
+    // History arrays for charts
+    co2H:   [380, 390, 395, 405, 415, 420],
+    tempH:  [0.8, 0.9, 1.0, 1.0, 1.1, 1.2],
+    seaH:   [5,   8,  11,  14,  17,  20],
+    bioH:   [85,  83,  81,  79,  77,  75],
+    waterH: [78,  77,  76,  75,  73,  72],
+
+    // System state
+    systemState: 'stable',  // 'stable' | 'crisis' | 'collapse'
+
+    // Snapshot for compare
+    snapshot: null,
+
+    // Active layers
+    layers: {
+      deforest: false, air: false, fires: false,
+      temp_layer: false, sea_layer: false, bio_layer: false,
+      polar_layer: false, urban: false, desert: false, pollution_layer: false,
+    },
+
+    // UI state
+    nightMode: false,
+    cloudsVisible: true,
+    gaiaActive: true,
+    voiceActive: false,
+    compareMode: false,
+  };
+
+  let _state = JSON.parse(JSON.stringify(INITIAL));
+  const _subs = [];
+  let _prevScore = 80;
+
+  return {
+    get: (key) => key ? _state[key] : _state,
+    getAll: () => ({ ..._state }),
+    set(updates) {
+      const prev = { ..._state };
+      Object.assign(_state, updates);
+      _subs.forEach(cb => cb(_state, prev));
+      EventBus.emit('state:change', { state: _state, prev });
+    },
+    subscribe(cb) { _subs.push(cb); return () => { const i = _subs.indexOf(cb); if (i>-1) _subs.splice(i,1); }; },
+    reset() { _state = JSON.parse(JSON.stringify(INITIAL)); _subs.forEach(cb => cb(_state, {})); EventBus.emit('state:reset'); },
+    snapshot() { _state.snapshot = { co2: _state.co2, temp: _state.temp, sea: _state.sea, water: _state.water, biodiversity: _state.biodiversity, score: _state.score }; },
+    INITIAL,
+  };
+})();
+
+/* ================================================================
+   DATA ENGINE — Environmental constants & formulas
+   ================================================================ */
+const DataEngine = (() => {
+  // Normalize co2 (280-600 → 0-100)
+  function normCO2(v) { return Math.round(Math.max(0, Math.min(100, (v - 280) / 3.2))); }
+  function normTemp(v) { return Math.round(Math.max(0, Math.min(100, v / 0.06))); }
+  function normSea(v)  { return Math.round(Math.max(0, Math.min(100, v / 1.5))); }
+
+  // Cause → consequence chain (called after each mutation)
+  function applyChains(delta) {
+    const s = Store.getAll();
+    const updates = {};
+
+    // CO2 ↑ → Temp ↑ (with 0.006°C per ppm above 280)
+    if (delta.co2 !== undefined) {
+      const naturalTemp = 0.006 * Math.max(0, s.co2 - 280);
+      updates.temp = Math.max(0, Math.min(6, +(naturalTemp).toFixed(2)));
+    }
+
+    // Temp ↑ → Sea ↑ (3.5 cm per °C)
+    if (delta.temp !== undefined || delta.co2 !== undefined) {
+      const t = updates.temp ?? s.temp;
+      updates.sea = Math.max(0, Math.min(150, Math.round(t * 17)));
+    }
+
+    // Temp ↑ → Polar ice ↓
+    if (delta.temp !== undefined || delta.co2 !== undefined) {
+      const t = updates.temp ?? s.temp;
+      updates.polar = Math.max(0, Math.min(100, Math.round(100 - t * 12)));
+    }
+
+    // Pollution ↑ → Water ↓, Bio ↓
+    if (delta.pollution !== undefined) {
+      updates.water = Math.max(0, Math.min(100, Math.round(s.water - delta.pollution * 0.1)));
+      updates.biodiversity = Math.max(0, Math.min(100, Math.round(s.biodiversity - delta.pollution * 0.08)));
+    }
+
+    // Normalize
+    const finalCO2 = updates.co2 ?? s.co2;
+    updates.co2_norm = normCO2(finalCO2);
+    updates.temp_norm = normTemp(updates.temp ?? s.temp);
+    updates.sea_norm  = normSea(updates.sea ?? s.sea);
+
+    return updates;
+  }
+
+  function calcScore(s) {
+    let sc = 100;
+    sc -= Math.max(0, (s.co2 - 350) / 4.2);
+    sc -= (s.temp) * 9;
+    sc -= (s.sea) * 0.28;
+    sc -= (100 - s.water) * 0.22;
+    sc -= (100 - s.biodiversity) * 0.2;
+    sc -= (s.pollution) * 0.18;
+    sc -= (100 - s.polar) * 0.1;
+    return Math.max(0, Math.min(100, Math.round(sc)));
+  }
+
+  function getSystemState(score) {
+    if (score >= 60) return 'stable';
+    if (score >= 35) return 'crisis';
+    return 'collapse';
+  }
+
+  return { applyChains, calcScore, getSystemState, normCO2, normTemp, normSea };
+})();
+
+/* ================================================================
+   SIMULATION ENGINE — Game loop, actions, time
+   ================================================================ */
+const SimEngine = (() => {
+  // Action definitions
+  const ACTIONS = {
+    // Positive
+    reforest:     { label: 'Reflorestamento global',    icon: '🌳', type: 'pos', sub: 'CO₂↓ Bio↑ Água↑',
+      fx: { co2: -12, pollution: -4, biodiversity: +6, water: +3 } },
+    solar:        { label: 'Energia solar/eólica',      icon: '☀️', type: 'pos', sub: 'CO₂↓↓ Poluição↓',
+      fx: { co2: -16, pollution: -8 } },
+    water_save:   { label: 'Conservação hídrica',       icon: '💧', type: 'pos', sub: 'Água↑↑',
+      fx: { water: +14, co2: -2 } },
+    ocean_prot:   { label: 'Proteção dos oceanos',      icon: '🌊', type: 'pos', sub: 'Bio↑ Poluição↓',
+      fx: { biodiversity: +8, pollution: -7, water: +4 } },
+    agri_sust:    { label: 'Agricultura sustentável',   icon: '🌾', type: 'pos', sub: 'CO₂↓ Bio↑',
+      fx: { co2: -7, biodiversity: +4, water: +4, pollution: -3 } },
+    plastic_red:  { label: 'Redução de plástico',       icon: '♻️', type: 'pos', sub: 'Poluição↓ Bio↑',
+      fx: { pollution: -10, biodiversity: +5 } },
+    transport:    { label: 'Transporte sustentável',    icon: '🚲', type: 'pos', sub: 'CO₂↓ Poluição↓',
+      fx: { co2: -9, pollution: -9 } },
+
+    // Negative
+    deforest:     { label: 'Desmatamento massivo',      icon: '⛏️', type: 'neg', sub: 'CO₂↑↑ Bio↓↓',
+      fx: { co2: +22, biodiversity: -12, water: -5, pollution: +4 } },
+    industry:     { label: 'Industrialização intensa',  icon: '🏭', type: 'neg', sub: 'CO₂↑ Poluição↑',
+      fx: { co2: +16, pollution: +15, water: -4 } },
+    fossil:       { label: 'Combustíveis fósseis',      icon: '🛢️', type: 'neg', sub: 'CO₂↑↑↑ Temp↑',
+      fx: { co2: +25, pollution: +12 } },
+    ocean_poll:   { label: 'Poluição dos oceanos',      icon: '🗑️', type: 'neg', sub: 'Bio↓↓ Poluição↑',
+      fx: { biodiversity: -14, pollution: +14, water: -8 } },
+    urban_exp:    { label: 'Urbanização acelerada',     icon: '🏗️', type: 'neg', sub: 'CO₂↑ Bio↓',
+      fx: { co2: +10, biodiversity: -8, pollution: +8, water: -5 } },
+    mining:       { label: 'Mineração excessiva',       icon: '💣', type: 'neg', sub: 'Poluição↑ Água↓',
+      fx: { co2: +6, pollution: +11, water: -10, biodiversity: -6 } },
+    water_waste:  { label: 'Desperdício de água',       icon: '🚿', type: 'neg', sub: 'Água↓↓',
+      fx: { water: -16, pollution: +3 } },
+  };
+
+  const LAYERS_CONFIG = [
+    { id: 'deforest',       label: 'Desmatamento',        color: '#e8a030', desc: 'Perda florestal global' },
+    { id: 'air',            label: 'Poluição do ar',       color: '#c070c0', desc: 'Concentração de poluentes' },
+    { id: 'fires',          label: 'Queimadas ativas',     color: '#f05030', desc: 'Focos de incêndio' },
+    { id: 'temp_layer',     label: 'Temp. global',         color: '#f07040', desc: 'Anomalias térmicas' },
+    { id: 'sea_layer',      label: 'Nível do mar',         color: '#4ab8ff', desc: 'Elevação costeira' },
+    { id: 'bio_layer',      label: 'Biodiversidade',       color: '#40c080', desc: 'Perda de espécies' },
+    { id: 'polar_layer',    label: 'Derretimento polar',   color: '#90e0ff', desc: 'Redução das calotas' },
+    { id: 'urban',          label: 'Expansão urbana',      color: '#8090a0', desc: 'Crescimento de cidades' },
+    { id: 'desert',         label: 'Desertificação',       color: '#c0a040', desc: 'Avanço de áridas' },
+    { id: 'pollution_layer',label: 'Poluição da água',     color: '#7040c0', desc: 'Qualidade hídrica' },
+  ];
+
+  // Game loop
+  let _loopInterval = null;
+  let _tickCount = 0;
+
+  function startLoop() {
+    if (_loopInterval) return;
+    _loopInterval = setInterval(_tick, 5000); // every 5s
+  }
+
+  function _tick() {
+    _tickCount++;
+    const s = Store.getAll();
+    if (!s.gaiaActive) return;
+
+    // Very slow natural degradation (simulates ongoing emissions)
+    const drift = {
+      co2: s.co2 < 600 ? +(s.co2 + 0.5).toFixed(1) : s.co2,
+      pollution: Math.min(100, s.pollution + 0.2),
+    };
+
+    const chains = DataEngine.applyChains(drift);
+    const merged = { ...drift, ...chains };
+    const newScore = DataEngine.calcScore({ ...s, ...merged });
+    merged.score = newScore;
+    merged.systemState = DataEngine.getSystemState(newScore);
+
+    Store.set(merged);
+    EventBus.emit('sim:tick', { tick: _tickCount });
+  }
+
+  function applyAction(actionId) {
+    const def = ACTIONS[actionId];
+    if (!def) return;
+    const s = Store.getAll();
+    const mult = parseInt(document.getElementById('intensity-slider').value) / 3;
+
+    const delta = {};
+    Object.entries(def.fx).forEach(([k, v]) => {
+      const cur = s[k] ?? 0;
+      if (k === 'co2') delta[k] = Math.max(280, Math.min(600, +(cur + v * mult).toFixed(1)));
+      else delta[k] = Math.max(0, Math.min(100, Math.round(cur + v * mult)));
+    });
+
+    const chains = DataEngine.applyChains(delta);
+    const merged = { ...delta, ...chains };
+    const newScore = DataEngine.calcScore({ ...s, ...merged });
+    merged.score = newScore;
+    merged.systemState = DataEngine.getSystemState(newScore);
+
+    // Push to history every real action
+    const newCo2 = merged.co2 ?? s.co2;
+    const newTemp = merged.temp ?? s.temp;
+    const newSea  = merged.sea  ?? s.sea;
+    const newBio  = merged.biodiversity ?? s.biodiversity;
+    const newWater= merged.water ?? s.water;
+    const co2H = [...s.co2H, Math.round(newCo2)].slice(-12);
+    const tempH= [...s.tempH, +newTemp.toFixed(2)].slice(-12);
+    const seaH = [...s.seaH,  Math.round(newSea)].slice(-12);
+    const bioH = [...s.bioH,  Math.round(newBio)].slice(-12);
+    const waterH=[...s.waterH,Math.round(newWater)].slice(-12);
+    Object.assign(merged, { co2H, tempH, seaH, bioH, waterH });
+
+    Store.set(merged);
+    EventBus.emit('action:applied', { id: actionId, def, delta: merged });
+
+    // Chain alerts
+    _checkAlerts(merged, s);
+  }
+
+  function advanceTime(years) {
+    const s = Store.getAll();
+    const f = years / 10;
+    const delta = {
+      year: s.year + years,
+      co2:  Math.min(600, +(s.co2 + 20 * f).toFixed(1)),
+      pollution: Math.min(100, Math.round(s.pollution + 5 * f)),
+      biodiversity: Math.max(5, Math.round(s.biodiversity - 7 * f)),
+      water: Math.max(10, Math.round(s.water - 5 * f)),
+    };
+
+    const chains = DataEngine.applyChains(delta);
+    const merged = { ...delta, ...chains };
+    const newScore = DataEngine.calcScore({ ...s, ...merged });
+    merged.score = newScore;
+    merged.systemState = DataEngine.getSystemState(newScore);
+
+    // Grow history
+    const steps = Math.min(years, 8);
+    const co2H = [...s.co2H];
+    const tempH = [...s.tempH];
+    const seaH  = [...s.seaH];
+    const bioH  = [...s.bioH];
+    const waterH= [...s.waterH];
+    for (let i = 1; i <= steps; i++) {
+      co2H.push(Math.min(600, Math.round(s.co2 + (delta.co2 - s.co2) * i / steps)));
+      tempH.push(+Math.min(6, (+(merged.temp || s.temp)).toFixed(2)));
+      seaH.push(Math.min(150, Math.round(s.sea + ((merged.sea||s.sea) - s.sea) * i / steps)));
+      bioH.push(Math.max(5, Math.round(s.biodiversity + (delta.biodiversity - s.biodiversity) * i / steps)));
+      waterH.push(Math.max(10, Math.round(s.water + (delta.water - s.water) * i / steps)));
+    }
+    Object.assign(merged, {
+      co2H: co2H.slice(-12), tempH: tempH.slice(-12),
+      seaH: seaH.slice(-12), bioH: bioH.slice(-12), waterH: waterH.slice(-12)
+    });
+
+    Store.set(merged);
+    EventBus.emit('time:advanced', { years });
+    _checkAlerts(merged, s);
+  }
+
+  function reset() {
+    Store.reset();
+    EventBus.emit('sim:reset');
+  }
+
+  function _checkAlerts(next, prev) {
+    const s = { ...Store.getAll(), ...next };
+    if (s.co2 > 500 && (prev.co2 || 0) <= 500) UI.toast('CO₂ ultrapassa 500 ppm — limiar crítico!', 'critical');
+    if (s.temp > 2 && (prev.temp || 0) <= 2) UI.toast('Aquecimento acima de +2°C — metas climáticas ultrapassadas', 'critical');
+    if (s.temp > 3) UI.toast(`Temperatura +${s.temp.toFixed(1)}°C — colapso climático iminente`, 'critical');
+    if (s.biodiversity < 40 && (prev.biodiversity || 100) >= 40) UI.toast('Biodiversidade crítica — 6ª extinção em massa', 'warning');
+    if (s.water < 30 && (prev.water || 100) >= 30) UI.toast('Crise hídrica global — 4 bi de pessoas sem água', 'warning');
+    if (s.score > 75 && prev.score <= 75) UI.toast('Planeta em equilíbrio sustentável!', 'success');
+  }
+
+  return { ACTIONS, LAYERS_CONFIG, startLoop, applyAction, advanceTime, reset };
+})();
+
+/* ================================================================
+   GAIA AI ENGINE — Context-aware assistant with memory
+   ================================================================ */
+const GaiaAI = (() => {
+  let _active = true;
+  let _voiceOn = false;
+  let _lastSpoken = '';
+  let _history = []; // action history for context
+  let _idleTimer = null;
+
+  const RESPONSES = {
+    reforest:    'Excelente escolha! O reflorestamento é uma das formas mais eficazes de sequestrar CO₂. Cada hectare florestal absorve 2–10 toneladas de carbono por ano. Os dados já mostram redução nas emissões.',
+    solar:       'A transição energética está acelerando! Energia solar e eólica agora são as fontes mais baratas da história. Cada watt renovável substitui carvão e petróleo. O planeta agradece.',
+    water_save:  'Água doce é nosso recurso mais escasso — apenas 3% é potável e 2/3 está congelada. Cada gota economizada preserva ecossistemas e garante o futuro de comunidades inteiras.',
+    ocean_prot:  'Os oceanos regulam 70% do clima terrestre e absorvem 30% do CO₂ humano. Protegê-los é proteger a base da cadeia alimentar global. Ação de impacto imediato!',
+    agri_sust:   'A agricultura ocupa 50% da terra habitável global. Práticas sustentáveis reduzem emissões de metano, regeneram o solo e mantêm biodiversidade. Escolha sábia.',
+    plastic_red: 'Mais de 8 milhões de toneladas de plástico chegam ao oceano por ano. Reduzir o uso salva ecossistemas marinhos e a cadeia alimentar que alimenta bilhões.',
+    transport:   'Transporte responde por 16% das emissões globais de CO₂. Cada veículo elétrico ou bicicleta é uma escolha multiplicada bilhões de vezes.',
+    deforest:    'ALERTA CRÍTICO! O desmatamento libera CO₂ acumulado por séculos e destrói habitats irreversivelmente. A Amazônia perde 2.900 km² por ano. A biodiversidade está em colapso.',
+    industry:    'ATENÇÃO! Industrialização sem controle ambiental lança metais pesados e CO₂ que persistem por séculos. As comunidades próximas pagam o preço mais alto.',
+    fossil:      'EMERGÊNCIA CLIMÁTICA! Combustíveis fósseis são responsáveis por 89% das emissões humanas de CO₂. O nível do mar está subindo. Cidades costeiras como Recife e Rio estão em risco.',
+    ocean_poll:  'ALERTA! Há mais de 5 trilhões de pedaços de plástico nos oceanos. Corais estão morrendo, cadeias alimentares colapsando. Cada ação conta.',
+    urban_exp:   'ATENÇÃO! A urbanização desordenada fragmenta habitats, cria ilhas de calor e impermeabiliza o solo. Milhões de espécies perdem refúgio todos os anos.',
+    mining:      'ALERTA! Mineração excessiva contamina lençóis freáticos, erode solos e destrói ecossistemas locais de forma permanente. Os danos às comunidades são irreversíveis.',
+    water_waste: 'CRÍTICO! Com 2 bilhões de pessoas já em escassez hídrica, desperdiçar água é uma escolha com consequências globais. Rios e aquíferos estão sendo esgotados.',
+    time1:  'Projetando 1 ano à frente... As tendências atuais mostram que cada ano de inação equivale a décadas de recuperação futura.',
+    time5:  'Em 5 anos, os impactos das decisões de hoje se tornam visíveis. Eventos climáticos extremos aumentam em frequência e intensidade.',
+    time10: 'Uma década de mudanças. O nível do mar ameaça regiões costeiras. Migrações climáticas já afetam dezenas de milhões.',
+    time50: 'O ano 2075. O planeta é irreconhecível. As decisões de hoje determinam se será habitável. Ainda há tempo de mudar o curso.',
+    reset:  'Voltando ao presente — 2025. O planeta aguarda. Cada escolha importa. Cada ação gera uma reação em cadeia. O futuro está em nossas mãos.',
+    stable: 'O planeta está em equilíbrio sustentável. Continue tomando decisões responsáveis. O caminho para a sustentabilidade é feito de escolhas diárias.',
+    crisis: 'O planeta está em crise ambiental. Os indicadores são alarmantes. É necessário tomar ações corretivas urgentes para evitar o colapso.',
+    collapse: 'COLAPSO CLIMÁTICO DETECTADO! O planeta atingiu um ponto crítico. Ações emergenciais globais são necessárias imediatamente.',
+    idle: [
+      'O Ártico aquece 4 vezes mais rápido que o resto do planeta. O feedback de metano das tundras é um multiplicador perigoso.',
+      'Os recifes de coral abrigam 25% de toda a vida marinha. Com +2°C, 99% dos recifes estarão mortos.',
+      'A Amazônia pode se tornar uma savana se 20–25% for desmatada. Já perdemos 17%.',
+      'As energias renováveis representam agora 30% da geração elétrica global. A transição é possível.',
+      'O solo fértil leva 1.000 anos para se formar e pode ser destruído em uma geração.',
+      'Cada tonelada de CO₂ removida da atmosfera contribui para esfriar o planeta por décadas.',
+    ],
+  };
+
+  let _idleIndex = 0;
+
+  function say(key, override) {
+    if (!_active) return;
+    const msg = override || RESPONSES[key];
+    if (!msg) return;
+    const text = Array.isArray(msg) ? msg[_idleIndex++ % msg.length] : msg;
+    _lastSpoken = text;
+    _history.push({ key, time: Date.now() });
+    if (_history.length > 20) _history.shift();
+
+    const el = document.getElementById('gaia-text');
+    if (!el) return;
+    el.classList.add('typing');
+    el.textContent = text;
+    setTimeout(() => el.classList.remove('typing'), 3000);
+
+    if (_voiceOn) _speak(text);
+  }
+
+  function _speak(text) {
+    if (!window.speechSynthesis) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'pt-BR'; u.rate = 0.95; u.pitch = 1.1;
+    const voices = speechSynthesis.getVoices();
+    const ptV = voices.find(v => v.lang.startsWith('pt'));
+    if (ptV) u.voice = ptV;
+    speechSynthesis.speak(u);
+  }
+
+  function speak() { if (_lastSpoken) _speak(_lastSpoken); }
+
+  function toggle() {
+    _active = !_active;
+    Store.set({ gaiaActive: _active });
+    const btn = document.getElementById('gaia-toggle-btn');
+    const lbl = document.getElementById('gaia-mode-label');
+    if (btn) { btn.textContent = _active ? 'Ativa' : 'Pausada'; btn.className = _active ? 'gaia-btn on' : 'gaia-btn'; }
+    if (lbl) lbl.textContent = _active ? 'IA Ambiental — Ativa' : 'IA Ambiental — Pausada';
+    if (_active) say('stable');
+  }
+
+  function toggleVoice() {
+    _voiceOn = !_voiceOn;
+    Store.set({ voiceActive: _voiceOn });
+    const btn = document.getElementById('btn-voice');
+    if (btn) { btn.textContent = _voiceOn ? '🔊 Voz On' : '🔈 Voz'; btn.className = _voiceOn ? 'top-btn on' : 'top-btn'; }
+    if (_voiceOn) _speak('Voz ativada. Sou Gaia, sua assistente ambiental.');
+  }
+
+  function startIdleMonitor() {
+    _idleTimer = setInterval(() => {
+      if (!_active) return;
+      const s = Store.getAll();
+      // Priority alerts
+      if (s.co2 > 550)        say(null, `ALERTA: CO₂ em ${Math.round(s.co2)} ppm — nível sem precedentes nos últimos 800 mil anos.`);
+      else if (s.temp > 3.5)  say(null, `EMERGÊNCIA: temperatura global +${s.temp.toFixed(1)}°C — colapso de ecossistemas em progresso.`);
+      else if (s.biodiversity < 30) say(null, 'CRÍTICO: biodiversidade abaixo de 30% — a sexta extinção em massa está acontecendo agora.');
+      else                     say('idle');
+    }, 28000);
+  }
+
+  // Listen to events
+  EventBus.on('action:applied', ({ id }) => say(id));
+  EventBus.on('time:advanced', ({ years }) => say(`time${years}`));
+  EventBus.on('sim:reset', () => say('reset'));
+  EventBus.on('state:change', ({ state }) => {
+    const prev = state._prev;
+    if (prev && state.systemState !== prev.systemState) say(state.systemState);
+  });
+
+  return { say, speak, toggle, toggleVoice, startIdleMonitor };
+})();
+
+/* ================================================================
+   THREE.JS VISUALIZATION ENGINE
+   ================================================================ */
+const GlobeEngine = (() => {
+  let scene, camera, renderer, earth, clouds, atm, glow, nightMesh, sunLight, ambLight;
+  let stars, layerMeshes = {};
+  let isDragging = false, prevMouse = { x: 0, y: 0 };
+  let targetRot = { x: 0, y: 0 }, currentRot = { x: 0, y: 0 };
+  let targetZoom = 2.5, currentZoom = 2.5;
+  let t = 0;
+  let raf;
+
+  const LAYER_ORDER = [
+    'deforest','air','fires','temp_layer','sea_layer',
+    'bio_layer','polar_layer','urban','desert','pollution_layer'
+  ];
+
+  function init() {
+    const canvas = document.getElementById('canvas3d');
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = false;
+
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x010912);
+
+    camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.01, 200);
+    camera.position.z = currentZoom;
+
+    _buildStars();
+    _buildEarth();
+    _buildAtmosphere();
+    _buildClouds();
+    _buildNight();
+    _buildLights();
+    _buildLayerMeshes();
+    _setupControls(canvas);
+
+    addEventListener('resize', _onResize);
+    _loop();
+  }
+
+  function _buildStars() {
+    const geo = new THREE.BufferGeometry();
+    const verts = [];
+    for (let i = 0; i < 10000; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const r = 25 + Math.random() * 30;
+      verts.push(r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(theta));
+    }
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    stars = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.045, transparent: true, opacity: 0.75 }));
+    scene.add(stars);
+  }
+
+  function _buildEarth() {
+    const geo = new THREE.SphereGeometry(1, 72, 72);
+    const tex = _makeEarthTexture();
+    const mat = new THREE.MeshPhongMaterial({
+      map: tex, specular: new THREE.Color(0x226699), shininess: 20,
+    });
+    earth = new THREE.Mesh(geo, mat);
+    scene.add(earth);
+  }
+
+  function _makeEarthTexture(state) {
+    const s = state || Store.getAll();
+    const W = 2048, H = 1024;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+
+    // Deep ocean base
+    const og = ctx.createLinearGradient(0, 0, 0, H);
+    og.addColorStop(0, '#091a55'); og.addColorStop(0.45, '#0d2878'); og.addColorStop(1, '#04103a');
+    ctx.fillStyle = og; ctx.fillRect(0, 0, W, H);
+
+    // Ocean shimmer
+    for (let i = 0; i < 300; i++) {
+      const x = Math.random() * W, y = Math.random() * H;
+      ctx.fillStyle = `rgba(80,150,220,${Math.random() * 0.06})`;
+      ctx.beginPath(); ctx.ellipse(x, y, Math.random() * 60 + 10, Math.random() * 20 + 5, Math.random() * Math.PI, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // ---- Continents ----
+    const degrade = Math.max(0, (s.co2 - 350) / 250); // 0–1 degradation factor
+    const baseGreen = `rgb(${Math.round(18 + degrade * 60)},${Math.round(80 - degrade * 40)},${Math.round(30)})`;
+    const darkGreen = `rgb(${Math.round(10 + degrade * 40)},${Math.round(55 - degrade * 30)},${Math.round(18)})`;
+    ctx.fillStyle = baseGreen;
+
+    // North America
+    _drawPoly(ctx, W, H, [
+      [.08,.12],[.14,.06],[.22,.06],[.30,.14],[.32,.28],[.28,.38],[.22,.44],[.14,.42],[.09,.32]
+    ]);
+    _addDetail(ctx, W, H, [.09,.14,.28,.40], darkGreen, 25);
+
+    // South America
+    _drawPoly(ctx, W, H, [
+      [.14,.44],[.22,.40],[.28,.52],[.27,.65],[.22,.74],[.16,.72],[.13,.60]
+    ]);
+    _addDetail(ctx, W, H, [.14,.44,.27,.72], darkGreen, 20);
+
+    // Europe + North Africa top
+    _drawPoly(ctx, W, H, [
+      [.42,.14],[.48,.10],[.56,.12],[.58,.22],[.54,.30],[.48,.34],[.42,.28]
+    ]);
+    _addDetail(ctx, W, H, [.43,.13,.57,.30], darkGreen, 15);
+
+    // Africa
+    _drawPoly(ctx, W, H, [
+      [.42,.30],[.54,.28],[.59,.40],[.57,.56],[.52,.74],[.46,.76],[.40,.64],[.38,.48]
+    ]);
+    _addDetail(ctx, W, H, [.39,.30,.58,.74], darkGreen, 22);
+
+    // Asia
+    _drawPoly(ctx, W, H, [
+      [.54,.10],[.70,.08],[.82,.10],[.90,.16],[.92,.30],[.86,.40],[.76,.52],[.64,.50],[.56,.38],[.54,.22]
+    ]);
+    _addDetail(ctx, W, H, [.54,.09,.90,.50], darkGreen, 35);
+
+    // Australia
+    _drawPoly(ctx, W, H, [
+      [.72,.56],[.82,.52],[.90,.60],[.88,.72],[.76,.74],[.70,.66]
+    ]);
+
+    // Mountains (lighter)
+    ctx.fillStyle = `rgb(${Math.round(80 + degrade * 30)},${Math.round(75 + degrade * 10)},${Math.round(60)})`;
+    _drawPoly(ctx, W, H, [[.16,.14],[.20,.10],[.22,.16],[.18,.18]]);  // Rockies
+    _drawPoly(ctx, W, H, [[.54,.26],[.58,.20],[.60,.28],[.56,.30]]);  // Alps
+    _drawPoly(ctx, W, H, [[.68,.24],[.74,.18],[.78,.28],[.72,.32]]);  // Himalayas
+
+    // Polar ice
+    const iceH = H * (0.07 - degrade * 0.035); // melts with degradation
+    const capGrad = ctx.createLinearGradient(0, 0, 0, iceH);
+    capGrad.addColorStop(0, '#d8f0ff'); capGrad.addColorStop(1, 'rgba(200,230,255,0)');
+    ctx.fillStyle = capGrad; ctx.fillRect(0, 0, W, Math.max(5, iceH));
+
+    const sIceH = H * (0.05 - degrade * 0.025);
+    const sCapGrad = ctx.createLinearGradient(0, H, 0, H - sIceH);
+    sCapGrad.addColorStop(0, '#c8e8ff'); sCapGrad.addColorStop(1, 'rgba(180,220,255,0)');
+    ctx.fillStyle = sCapGrad; ctx.fillRect(0, H - Math.max(5, sIceH), W, Math.max(5, sIceH));
+
+    // Greenland ice
+    ctx.fillStyle = 'rgba(200,230,255,0.8)';
+    ctx.beginPath(); ctx.ellipse(W * 0.26, H * 0.12, W * 0.04, H * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+
+    return new THREE.CanvasTexture(cv);
+  }
+
+  function _drawPoly(ctx, W, H, pts) {
+    ctx.beginPath();
+    pts.forEach(([u, v], i) => i === 0 ? ctx.moveTo(u * W, v * H) : ctx.lineTo(u * W, v * H));
+    ctx.closePath(); ctx.fill();
+  }
+
+  function _addDetail(ctx, W, H, bbox, col, n) {
+    const origFill = ctx.fillStyle;
+    ctx.fillStyle = col;
+    for (let i = 0; i < n; i++) {
+      const x = bbox[0] * W + Math.random() * (bbox[2] - bbox[0]) * W;
+      const y = bbox[1] * H + Math.random() * (bbox[3] - bbox[1]) * H;
+      const r = 5 + Math.random() * 25;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = origFill;
+  }
+
+  function _buildAtmosphere() {
+    const geo = new THREE.SphereGeometry(1.028, 64, 32);
+    const mat = new THREE.MeshPhongMaterial({
+      color: new THREE.Color(0x4488ee), transparent: true,
+      opacity: 0.16, side: THREE.BackSide, depthWrite: false,
+    });
+    atm = new THREE.Mesh(geo, mat);
+    scene.add(atm);
+
+    const glowGeo = new THREE.SphereGeometry(1.08, 32, 32);
+    const glowMat = new THREE.MeshPhongMaterial({
+      color: new THREE.Color(0x2266cc), transparent: true,
+      opacity: 0.06, side: THREE.BackSide, depthWrite: false,
+    });
+    glow = new THREE.Mesh(glowGeo, glowMat);
+    scene.add(glow);
+  }
+
+  function _buildClouds() {
+    const W = 1024, H = 512;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+    for (let i = 0; i < 200; i++) {
+      const x = Math.random() * W, y = Math.random() * H;
+      const rx = 12 + Math.random() * 50, ry = 5 + Math.random() * 18;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rx);
+      g.addColorStop(0, 'rgba(255,255,255,.4)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.ellipse(x, y, rx, ry, Math.random() * Math.PI, 0, Math.PI * 2); ctx.fill();
+    }
+    const geo = new THREE.SphereGeometry(1.013, 48, 24);
+    const mat = new THREE.MeshPhongMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, opacity: 0.55, depthWrite: false });
+    clouds = new THREE.Mesh(geo, mat);
+    scene.add(clouds);
+  }
+
+  function _buildNight() {
+    const geo = new THREE.SphereGeometry(1.002, 48, 24);
+    const mat = new THREE.MeshPhongMaterial({ color: 0x000508, transparent: true, opacity: 0, depthWrite: false });
+    nightMesh = new THREE.Mesh(geo, mat);
+    scene.add(nightMesh);
+  }
+
+  function _buildLights() {
+    sunLight = new THREE.DirectionalLight(0xfff5e0, 1.1);
+    sunLight.position.set(5, 3, 5);
+    scene.add(sunLight);
+    ambLight = new THREE.AmbientLight(0x1a2a44, 0.7);
+    scene.add(ambLight);
+  }
+
+  function _buildLayerMeshes() {
+    LAYER_ORDER.forEach((id, idx) => {
+      const geo = new THREE.SphereGeometry(1.004 + idx * 0.0015, 48, 24);
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256;
+      const mat = new THREE.MeshBasicMaterial({
+        map: new THREE.CanvasTexture(cv), transparent: true,
+        opacity: 0, depthWrite: false, side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.visible = false;
+      scene.add(mesh);
+      layerMeshes[id] = { mesh, cv, ctx: cv.getContext('2d') };
+    });
+  }
+
+  function _setupControls(canvas) {
+    canvas.addEventListener('mousedown', e => {
+      isDragging = true; prevMouse = { x: e.clientX, y: e.clientY };
+    });
+    canvas.addEventListener('mousemove', e => {
+      if (!isDragging) return;
+      targetRot.y += (e.clientX - prevMouse.x) * 0.004;
+      targetRot.x += (e.clientY - prevMouse.y) * 0.004;
+      targetRot.x = Math.max(-1.4, Math.min(1.4, targetRot.x));
+      prevMouse = { x: e.clientX, y: e.clientY };
+      _updateCoords();
+    });
+    addEventListener('mouseup', () => isDragging = false);
+    canvas.addEventListener('wheel', e => {
+      targetZoom = Math.max(1.3, Math.min(8, targetZoom + e.deltaY * 0.003));
+      e.preventDefault();
+    }, { passive: false });
+
+    // Touch
+    let lastDist = 0;
+    canvas.addEventListener('touchstart', e => {
+      if (e.touches.length === 1) { isDragging = true; prevMouse = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }
+      if (e.touches.length === 2) lastDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      e.preventDefault();
+    }, { passive: false });
+    canvas.addEventListener('touchmove', e => {
+      if (e.touches.length === 1 && isDragging) {
+        targetRot.y += (e.touches[0].clientX - prevMouse.x) * 0.004;
+        targetRot.x += (e.touches[0].clientY - prevMouse.y) * 0.004;
+        prevMouse = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }
+      if (e.touches.length === 2) {
+        const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        targetZoom = Math.max(1.3, Math.min(8, targetZoom - (d - lastDist) * 0.01));
+        lastDist = d;
+      }
+      e.preventDefault();
+    }, { passive: false });
+    canvas.addEventListener('touchend', () => isDragging = false);
+  }
+
+  function _onResize() {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  }
+
+  function _updateCoords() {
+    const lat = (-currentRot.x * 180 / Math.PI).toFixed(1);
+    const lon = ((currentRot.y * 180 / Math.PI) % 360).toFixed(1);
+    const el = document.getElementById('coords-display');
+    if (el) el.textContent = `${lat}° N  ${lon}° E`;
+  }
+
+  function _lerp(a, b, t2) { return a + (b - a) * t2; }
+
+  function _loop() {
+    raf = requestAnimationFrame(_loop);
+    t += 0.004;
+
+    // Smooth rotation
+    currentRot.x = _lerp(currentRot.x, targetRot.x, 0.07);
+    currentRot.y = _lerp(currentRot.y, targetRot.y, 0.07);
+    if (!isDragging) targetRot.y += 0.0008; // slow auto-rotate
+
+    // Smooth zoom
+    currentZoom = _lerp(currentZoom, targetZoom, 0.07);
+    camera.position.z = currentZoom;
+
+    [earth, atm, glow, nightMesh].forEach(m => {
+      if (!m) return;
+      m.rotation.x = currentRot.x;
+      m.rotation.y = currentRot.y;
+    });
+
+    if (clouds) {
+      clouds.rotation.x = currentRot.x;
+      clouds.rotation.y = currentRot.y + t * 0.04;
+    }
+
+    Object.values(layerMeshes).forEach(({ mesh }) => {
+      mesh.rotation.x = currentRot.x;
+      mesh.rotation.y = currentRot.y;
+    });
+
+    // Sun rotation
+    sunLight.position.x = 5 * Math.cos(t * 0.2);
+    sunLight.position.z = 5 * Math.sin(t * 0.2);
+
+    // Pulse active layer opacities
+    const s = Store.getAll();
+    LAYER_ORDER.forEach(id => {
+      const entry = layerMeshes[id];
+      if (!entry) return;
+      if (!s.layers[id]) { entry.mesh.visible = false; return; }
+      entry.mesh.visible = true;
+      entry.mesh.material.opacity = 0.65 + Math.sin(t * 1.5) * 0.12;
+    });
+
+    // Atmosphere heat tint
+    const heat = Math.max(0, (s.co2 - 400) / 200);
+    atm.material.color.setRGB(0.27 + heat * 0.28, 0.53 - heat * 0.18, 1.0 - heat * 0.42);
+
+    renderer.render(scene, camera);
+  }
+
+  function updateTexture() {
+    const tex = _makeEarthTexture();
+    earth.material.map = tex;
+    earth.material.needsUpdate = true;
+  }
+
+  function updateLayerCanvas(id) {
+    const entry = layerMeshes[id];
+    if (!entry) return;
+    const { cv, ctx } = entry;
+    const W = cv.width, H = cv.height;
+    const s = Store.getAll();
+
+    ctx.clearRect(0, 0, W, H);
+
+    if (!s.layers[id]) { entry.mesh.material.map.needsUpdate = true; return; }
+
+    const intensity = Math.max(0.2, s.co2_norm / 100);
+
+    switch (id) {
+      case 'deforest':
+        for (let i = 0; i < 30; i++) {
+          const x = 60 + Math.random() * 400, y = 30 + Math.random() * 200, r = 10 + Math.random() * 28;
+          const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+          g.addColorStop(0, `rgba(232,160,48,${0.8 * intensity})`); g.addColorStop(1, 'rgba(232,160,48,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        }
+        break;
+      case 'air':
+      case 'pollution_layer':
+        for (let xi = 0; xi < W; xi += 12) {
+          for (let yi = 0; yi < H; yi += 12) {
+            const n = (Math.sin(xi * 0.04) * Math.cos(yi * 0.06) + 1) * 0.5;
+            const a = n * 0.28 * intensity;
+            const col = id === 'air' ? `192,112,192` : `112,64,192`;
+            ctx.fillStyle = `rgba(${col},${a})`;
+            ctx.fillRect(xi, yi, 12, 12);
+          }
+        }
+        break;
+      case 'fires':
+        for (let i = 0; i < 18; i++) {
+          const x = 60 + Math.random() * 400, y = 30 + Math.random() * 200, r = 5 + Math.random() * 16;
+          const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+          g.addColorStop(0, 'rgba(255,200,50,.9)'); g.addColorStop(.4, 'rgba(240,80,30,.7)'); g.addColorStop(1, 'rgba(240,80,30,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        }
+        break;
+      case 'temp_layer':
+        for (let xi = 0; xi < W; xi += 8) {
+          for (let yi = 0; yi < H; yi += 8) {
+            const pole = Math.abs(yi / H - 0.5) * 2;
+            const n = (Math.sin(xi * 0.02) * 0.5 + 0.5) * (1 - pole * 0.5);
+            const r = Math.round(200 + n * 55), g2 = Math.round(80 - n * 40), b = Math.round(20);
+            const a = n * 0.35 * intensity;
+            ctx.fillStyle = `rgba(${r},${g2},${b},${a})`;
+            ctx.fillRect(xi, yi, 8, 8);
+          }
+        }
+        break;
+      case 'sea_layer': {
+        const rise = Math.min(1, s.sea / 100);
+        ctx.fillStyle = `rgba(74,184,255,${rise * 0.5})`;
+        [[50,60],[140,80],[250,140],[360,60],[450,100],[80,170],[380,180]].forEach(([x,y]) => {
+          ctx.beginPath(); ctx.arc(x, y, 15 + rise * 30, 0, Math.PI * 2); ctx.fill();
+        });
+        break;
+      }
+      case 'bio_layer': {
+        const loss = (100 - s.biodiversity) / 100;
+        for (let i = 0; i < 40; i++) {
+          const x = Math.random() * W, y = 30 + Math.random() * H * 0.8, r = 4 + Math.random() * 14;
+          ctx.fillStyle = `rgba(64,192,128,${loss * 0.5})`;
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        }
+        break;
+      }
+      case 'polar_layer': {
+        const melt = 1 - s.polar / 100;
+        ctx.fillStyle = `rgba(144,224,255,${0.6 - melt * 0.4})`;
+        ctx.fillRect(0, 0, W, H * 0.06 * (1 - melt * 0.7));
+        ctx.fillRect(0, H * (1 - 0.06 * (1 - melt * 0.5)), W, H * 0.06);
+        break;
+      }
+      case 'urban':
+        for (let i = 0; i < 20; i++) {
+          const x = 50 + Math.random() * 420, y = 30 + Math.random() * 200, r = 4 + Math.random() * 18;
+          ctx.fillStyle = `rgba(128,144,160,${0.55 * intensity})`;
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        }
+        break;
+      case 'desert':
+        for (let xi = 0; xi < W; xi += 10) {
+          for (let yi = H * 0.2; yi < H * 0.7; yi += 10) {
+            const n = (Math.cos(xi * 0.03) * Math.sin(yi * 0.05) + 1) * 0.5;
+            const a = n * 0.25 * intensity;
+            ctx.fillStyle = `rgba(192,160,64,${a})`;
+            ctx.fillRect(xi, yi, 10, 10);
+          }
+        }
+        break;
+    }
+
+    entry.mesh.material.map.needsUpdate = true;
+  }
+
+  function toggleNight(on) {
+    nightMesh.material.opacity = on ? 0.55 : 0;
+    sunLight.intensity = on ? 0.25 : 1.1;
+    ambLight.intensity = on ? 0.25 : 0.7;
+  }
+
+  function toggleClouds(on) {
+    if (clouds) clouds.visible = on;
+  }
+
+  // Listen for state changes to update globe
+  EventBus.on('action:applied', () => { updateTexture(); LAYER_ORDER.forEach(updateLayerCanvas); });
+  EventBus.on('time:advanced', () => { updateTexture(); LAYER_ORDER.forEach(updateLayerCanvas); });
+  EventBus.on('sim:reset', () => { updateTexture(); LAYER_ORDER.forEach(updateLayerCanvas); });
+
+  return { init, updateTexture, updateLayerCanvas, toggleNight, toggleClouds };
+})();
+
+/* ================================================================
+   UI LAYER — Charts, indicators, actions, panels
+   ================================================================ */
+const UI = (() => {
+  let _charts = {};
+  let _compareMode = false;
+  let _toastQueue = [];
+
+  // ---------- INITIAL RENDER ----------
+  function init() {
+    _renderLayers();
+    _renderActions();
+    _renderIndicators();
+    _initCharts();
+    _updateScore();
+    _updateTopBar();
+    _updateStateBar();
+  }
+
+  // ---------- LAYERS ----------
+  function _renderLayers() {
+    const s = Store.getAll();
+    const el = document.getElementById('layers-list');
+    if (!el) return;
+    el.innerHTML = SimEngine.LAYERS_CONFIG.map(l => `
+      <div class="layer-item ${s.layers[l.id] ? 'on' : ''}" onclick="UI.toggleLayer('${l.id}')" id="layer-${l.id}">
+        <div class="layer-dot" style="background:${l.color};opacity:${s.layers[l.id] ? 1 : .3}"></div>
+        <span class="layer-name">${l.label}</span>
+        <span class="layer-check">✓</span>
+      </div>`).join('');
+  }
+
+  function toggleLayer(id) {
+    const s = Store.getAll();
+    const layers = { ...s.layers, [id]: !s.layers[id] };
+    Store.set({ layers });
+    GlobeEngine.updateLayerCanvas(id);
+    _renderLayers();
+    _updateLegend();
+  }
+
+  function _updateLegend() {
+    const s = Store.getAll();
+    const active = SimEngine.LAYERS_CONFIG.filter(l => s.layers[l.id]);
+    const box = document.getElementById('legend-box');
+    if (!box) return;
+    if (!active.length) { box.classList.remove('show'); return; }
+    box.classList.add('show');
+    const first = active[0];
+    document.getElementById('legend-title').textContent = first.label;
+    document.getElementById('legend-items').innerHTML = `
+      <div class="legend-row"><div class="legend-swatch" style="background:${first.color}33;border:1px solid ${first.color}"></div>Baixo</div>
+      <div class="legend-row"><div class="legend-swatch" style="background:${first.color}77;border:1px solid ${first.color}"></div>Médio</div>
+      <div class="legend-row"><div class="legend-swatch" style="background:${first.color};border:1px solid ${first.color}"></div>Alto</div>
+      <div style="font-size:10px;color:var(--text3);margin-top:5px">${first.desc}</div>`;
+  }
+
+  // ---------- ACTIONS ----------
+  function _renderActions() {
+    const pos = Object.entries(SimEngine.ACTIONS).filter(([, v]) => v.type === 'pos');
+    const neg = Object.entries(SimEngine.ACTIONS).filter(([, v]) => v.type === 'neg');
+    const _btn = ([id, def]) => `
+      <button class="action-item ${def.type}" onclick="UI.applyAction('${id}')">
+        <span class="action-icon">${def.icon}</span>
+        <div class="action-text">
+          <div class="action-name">${def.label}</div>
+          <div class="action-sub">${def.sub}</div>
+        </div>
+        <div class="action-impact ${def.type === 'pos' ? 'impact-pos' : 'impact-neg'}">${def.type === 'pos' ? '▲' : '▼'}</div>
+      </button>`;
+    document.getElementById('pos-actions').innerHTML = pos.map(_btn).join('');
+    document.getElementById('neg-actions').innerHTML = neg.map(_btn).join('');
+  }
+
+  function applyAction(id) {
+    if (_compareMode && !Store.get('snapshot')) Store.snapshot();
+    SimEngine.applyAction(id);
+    _updateAll();
+    // Flash action button
+    const btns = document.querySelectorAll('.action-item');
+    btns.forEach(b => {
+      if (b.getAttribute('onclick') === `UI.applyAction('${id}')`) {
+        const cls = SimEngine.ACTIONS[id].type === 'pos' ? 'active-pos' : 'active-neg';
+        b.classList.add(cls);
+        setTimeout(() => b.classList.remove(cls), 800);
+      }
+    });
+    if (_compareMode) _renderCompare();
+  }
+
+  // ---------- INDICATORS ----------
+  function _renderIndicators() {
+    const s = Store.getAll();
+    const INDS = [
+      { key: 'co2',          label: 'CO₂ (ppm)',           val: `${Math.round(s.co2)}`,   pct: s.co2_norm,            c: '#f07040' },
+      { key: 'temp',         label: 'Temperatura (°C)',     val: `+${s.temp.toFixed(1)}`, pct: s.temp_norm,           c: '#f05030' },
+      { key: 'sea',          label: 'Nível do mar (cm)',    val: `+${Math.round(s.sea)}`,  pct: s.sea_norm,            c: '#4ab8ff' },
+      { key: 'water',        label: 'Água potável (%)',     val: `${Math.round(s.water)}`, pct: s.water,               c: '#70c8f0' },
+      { key: 'pollution',    label: 'Poluição (%)',         val: `${Math.round(s.pollution)}`, pct: s.pollution,       c: '#c070c0' },
+      { key: 'biodiversity', label: 'Biodiversidade (%)',   val: `${Math.round(s.biodiversity)}`, pct: s.biodiversity, c: '#40c080' },
+      { key: 'polar',        label: 'Gelo polar (%)',       val: `${Math.round(s.polar)}`, pct: s.polar,               c: '#a0e8ff' },
+    ];
+    const el = document.getElementById('indicators-list');
+    if (!el) return;
+    el.innerHTML = INDS.map(d => `
+      <div class="indicator">
+        <div class="ind-header">
+          <span class="ind-label">${d.label}</span>
+          <span class="ind-value" style="color:${d.c}">${d.val}</span>
+        </div>
+        <div class="ind-track">
+          <div class="ind-fill" style="width:${Math.round(d.pct)}%;background:${d.c}"></div>
+        </div>
+      </div>`).join('');
+  }
+
+  // ---------- SCORE ----------
+  function _updateScore() {
+    const s = Store.getAll();
+    const sc = s.score;
+    const circ = 2 * Math.PI * 28;
+    const offset = circ * (1 - sc / 100);
+    const ring = document.getElementById('score-circle');
+    const val = document.getElementById('score-val');
+    if (!ring || !val) return;
+    ring.setAttribute('stroke-dashoffset', offset.toFixed(1));
+    const col = sc > 65 ? '#00e8b8' : sc > 35 ? '#ffb84a' : '#ff4a4a';
+    ring.setAttribute('stroke', col);
+    val.textContent = sc;
+    val.style.color = col;
+
+    const labels = {
+      stable:   ['Planeta Estável', 'Indicadores dentro do esperado. Continue monitorando.'],
+      crisis:   ['Crise Ambiental', 'Atenção! Indicadores críticos exigem ação imediata.'],
+      collapse: ['Colapso Climático', 'EMERGÊNCIA! O planeta atingiu limiar de colapso.'],
+    };
+    const [lbl, desc] = labels[s.systemState] || labels.stable;
+    const lel = document.getElementById('score-label');
+    const del = document.getElementById('score-desc');
+    if (lel) lel.textContent = lbl;
+    if (del) del.textContent = desc;
+
+    document.getElementById('top-score').textContent = sc;
+    document.getElementById('top-score').style.color = col;
+  }
+
+  // ---------- TOPBAR ----------
+  function _updateTopBar() {
+    const s = Store.getAll();
+    const yearEl = document.getElementById('top-year');
+    const co2El  = document.getElementById('top-co2');
+    const tempEl = document.getElementById('top-temp');
+    if (yearEl) yearEl.textContent = s.year;
+    if (co2El)  co2El.textContent  = `${Math.round(s.co2)} ppm`;
+    if (tempEl) tempEl.textContent = `+${s.temp.toFixed(1)}°C`;
+
+    // Color temp
+    if (tempEl) tempEl.style.color = s.temp > 2 ? '#ff4a4a' : s.temp > 1.5 ? '#ffb84a' : 'var(--teal)';
+    if (co2El)  co2El.style.color  = s.co2 > 500 ? '#ff4a4a' : s.co2 > 450 ? '#ffb84a' : 'var(--teal)';
+  }
+
+  // ---------- STATE BAR ----------
+  function _updateStateBar() {
+    const s = Store.getAll();
+    const bar = document.getElementById('state-bar');
+    if (!bar) return;
+    bar.className = '';
+    bar.classList.add('show', s.systemState);
+    const texts = { stable: 'EQUILÍBRIO SUSTENTÁVEL', crisis: 'CRISE AMBIENTAL — AÇÃO REQUERIDA', collapse: '⚠ COLAPSO CLIMÁTICO ⚠' };
+    bar.textContent = texts[s.systemState] || '';
+  }
+
+  // ---------- CHARTS ----------
+  function _initCharts() {
+    const s = Store.getAll();
+    const base = {
+      responsive: true, maintainAspectRatio: false,
+      animation: { duration: 500 },
+      plugins: { legend: { display: false } },
+    };
+
+    _charts.co2 = new Chart('chart-co2', {
+      type: 'line',
+      data: _lineData(s.co2H, '#f07040'),
+      options: { ...base, scales: { x: { display: false }, y: { display: false, min: 280, max: 620 } } },
+    });
+
+    _charts.temp = new Chart('chart-temp', {
+      type: 'line',
+      data: _lineData(s.tempH, '#f05030'),
+      options: { ...base, scales: { x: { display: false }, y: { display: false, min: 0, max: 6 } } },
+    });
+
+    _charts.bio = new Chart('chart-bio', {
+      type: 'line',
+      data: {
+        labels: s.bioH.map((_, i) => 't' + i),
+        datasets: [
+          { data: s.bioH,   borderColor: '#40c080', backgroundColor: 'rgba(64,192,128,.1)', borderWidth: 1.5, fill: true, tension: .4, pointRadius: 0 },
+          { data: s.waterH, borderColor: '#70c8f0', backgroundColor: 'rgba(112,200,240,.08)', borderWidth: 1.5, fill: true, tension: .4, pointRadius: 0 },
+        ],
+      },
+      options: { ...base, scales: { x: { display: false }, y: { display: false, min: 0, max: 100 } } },
+    });
+
+    _charts.sea = new Chart('chart-sea', {
+      type: 'line',
+      data: _lineData(s.seaH, '#4ab8ff'),
+      options: { ...base, scales: { x: { display: false }, y: { display: false, min: 0, max: 160 } } },
+    });
+  }
+
+  function _lineData(data, color) {
+    return {
+      labels: data.map((_, i) => 't' + i),
+      datasets: [{
+        data, borderColor: color,
+        backgroundColor: color.replace(')', ',0.1)').replace('rgb', 'rgba'),
+        borderWidth: 1.5, fill: true, tension: .4, pointRadius: 0,
+      }],
+    };
+  }
+
+  function _updateCharts() {
+    const s = Store.getAll();
+    if (_charts.co2) { _charts.co2.data = _lineData(s.co2H, '#f07040'); _charts.co2.update(); }
+    if (_charts.temp){ _charts.temp.data = _lineData(s.tempH, '#f05030'); _charts.temp.update(); }
+    if (_charts.bio) {
+      _charts.bio.data.labels = s.bioH.map((_, i) => 't' + i);
+      _charts.bio.data.datasets[0].data = s.bioH;
+      _charts.bio.data.datasets[1].data = s.waterH;
+      _charts.bio.update();
+    }
+    if (_charts.sea) { _charts.sea.data = _lineData(s.seaH, '#4ab8ff'); _charts.sea.update(); }
+  }
+
+  // ---------- COMPARE ----------
+  function toggleCompare() {
+    _compareMode = !_compareMode;
+    const btn = document.getElementById('btn-compare');
+    const panel = document.getElementById('compare-panel');
+    if (!btn || !panel) return;
+    btn.className = _compareMode ? 'top-btn on' : 'top-btn';
+    panel.style.display = _compareMode ? 'block' : 'none';
+    if (_compareMode) { Store.snapshot(); _renderCompare(); }
+  }
+
+  function _renderCompare() {
+    const s = Store.getAll();
+    const snap = s.snapshot;
+    if (!snap) return;
+    const el = document.getElementById('compare-content');
+    if (!el) return;
+    const items = [
+      { label: 'CO₂', before: `${snap.co2} ppm`, after: `${Math.round(s.co2)} ppm`, worse: s.co2 > snap.co2 },
+      { label: 'Temp', before: `+${snap.temp.toFixed(1)}°C`, after: `+${s.temp.toFixed(1)}°C`, worse: s.temp > snap.temp },
+      { label: 'Nível mar', before: `${snap.sea} cm`, after: `${Math.round(s.sea)} cm`, worse: s.sea > snap.sea },
+      { label: 'Água', before: `${snap.water}%`, after: `${Math.round(s.water)}%`, worse: s.water < snap.water },
+      { label: 'Score', before: snap.score, after: s.score, worse: s.score < snap.score },
+    ];
+    el.innerHTML = items.map(item => `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:11px">
+        <span style="color:var(--text3)">${item.label}</span>
+        <div class="compare-row">
+          <span class="before-val">${item.before}</span>
+          <span class="arrow-icon">→</span>
+          <span class="after-val" style="color:${item.worse ? 'var(--red)' : 'var(--green)'}">${item.after}</span>
+        </div>
+      </div>`).join('');
+  }
+
+  // ---------- NIGHT / CLOUDS ----------
+  function toggleNight() {
+    const on = !Store.get('nightMode');
+    Store.set({ nightMode: on });
+    GlobeEngine.toggleNight(on);
+    const btn = document.getElementById('btn-night');
+    if (btn) { btn.textContent = on ? '🌙 Noite' : '☀ Dia'; btn.className = on ? 'top-btn on' : 'top-btn on'; }
+  }
+
+  function toggleClouds() {
+    const on = !Store.get('cloudsVisible');
+    Store.set({ cloudsVisible: on });
+    GlobeEngine.toggleClouds(on);
+    const btn = document.getElementById('btn-clouds');
+    if (btn) { btn.textContent = on ? '☁ Nuvens' : '🌤 Céu'; btn.className = on ? 'top-btn on' : 'top-btn'; }
+  }
+
+  // ---------- TOAST ----------
+  function toast(msg, type = 'info') {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.textContent = msg;
+    container.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; el.style.transition = '.4s'; setTimeout(() => el.remove(), 400); }, 4500);
+  }
+
+  // ---------- FULL UPDATE ----------
+  function _updateAll() {
+    _renderIndicators();
+    _updateScore();
+    _updateTopBar();
+    _updateStateBar();
+    _updateCharts();
+  }
+
+  // ---------- SUBSCRIBE ----------
+  EventBus.on('state:change', () => _updateAll());
+  EventBus.on('sim:reset', () => { _updateAll(); _renderLayers(); });
+
+  return { init, toggleLayer, applyAction, toggleNight, toggleClouds, toggleCompare, toast };
+})();
+
+/* ================================================================
+   BOOTSTRAP
+   ================================================================ */
+(function bootstrap() {
+  // Init Three.js globe
+  GlobeEngine.init();
+
+  // Init UI
+  UI.init();
+
+  // Start sim game loop
+  SimEngine.startLoop();
+
+  // Start Gaia idle monitor
+  GaiaAI.startIdleMonitor();
+
+  // Initial Gaia message (delayed)
+  setTimeout(() => {
+    GaiaAI.say(null, 'Olá! Sou Gaia, sua IA guardiã do planeta. Monitoro o estado ambiental da Terra em tempo real. Use as ações à direita para simular decisões humanas e observe as reações em cadeia — no globo, nos gráficos e nos indicadores. O futuro da Terra está nas suas mãos.');
+  }, 1200);
+
+  // Ensure voices are loaded
+  if (window.speechSynthesis) {
+    speechSynthesis.onvoiceschanged = () => {};
+    setTimeout(() => speechSynthesis.getVoices(), 800);
+  }
+
+  // Dev logs
+  if (location.search.includes('dev')) {
+    Store.subscribe((state) => console.log('[EG:STATE]', state));
+    EventBus.on('action:applied', (e) => console.log('[EG:ACTION]', e));
+  }
+})();
+</script>
+</body>
+</html>
